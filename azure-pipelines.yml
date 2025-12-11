@@ -1,0 +1,55 @@
+# Recommended Modern YAML for ASP.NET Core (using dotnet CLI)
+
+trigger:
+- main
+
+pool:
+  vmImage: 'windows-latest' # Windows is still a safe choice for historical .NET projects
+
+variables:
+  # Using the predefined directory variable for the publish step
+  buildConfiguration: 'Release' 
+  outputDirectory: '$(Build.ArtifactStagingDirectory)' # Define a variable for clarity
+
+steps:
+# 1. Use DotNetCoreCLI for RESTORE (replaces NuGetToolInstaller@1 and NuGetCommand@2)
+- task: DotNetCoreCLI@2
+  displayName: 'Restore'
+  inputs:
+    command: 'restore'
+    projects: '**/*.csproj' # Targeting csproj files is more efficient than the sln file for restore
+
+# 2. Use DotNetCoreCLI for BUILD (Replaces VSBuild@1 for modern .NET)
+# Note: In most modern pipelines, the 'restore' is handled implicitly by 'build' or 'publish', but explicit restore is safer.
+- task: DotNetCoreCLI@2
+  displayName: 'Build'
+  inputs:
+    command: 'build'
+    projects: '**/*.csproj'
+    arguments: '--configuration $(buildConfiguration)'
+
+# 3. Use DotNetCoreCLI for TEST (Replaces VSTest@2)
+- task: DotNetCoreCLI@2
+  displayName: 'Test'
+  inputs:
+    command: 'test'
+    projects: '**/*Tests.csproj' # Use a wildcard to target only test projects
+    arguments: '--configuration $(buildConfiguration)'
+
+# 4. Use DotNetCoreCLI for PUBLISH (Creates the deployment package/artifact)
+- task: DotNetCoreCLI@2
+  displayName: 'Publish Application Artifact'
+  inputs:
+    command: 'publish'
+    publishWebProjects: true # Targets web applications for deployment packaging
+    arguments: '--configuration $(buildConfiguration) --output $(outputDirectory) --no-build'
+    # --no-build: Saves time by skipping a redundant build if Task 2 already built it.
+    zipAfterPublish: true # Zips the output for efficient storage and deployment
+
+# 5. Publish the Build Artifact (Saves it to Azure DevOps)
+- task: PublishBuildArtifacts@1
+  displayName: 'Publish Artifact to Azure DevOps'
+  inputs:
+    PathtoPublish: '$(outputDirectory)' # Use the variable containing the zipped package
+    ArtifactName: 'WebAppDrop'        # This is the name the Release Pipeline will use
+    publishLocation: 'Container'      # The package is saved in the Azure DevOps internal storage
