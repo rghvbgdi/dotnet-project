@@ -1,0 +1,100 @@
+# Recommended FINAL Multi-Stage YAML Structure
+
+trigger:
+- main
+
+pool:
+  vmImage: 'windows-latest'
+
+variables:
+  buildConfiguration: 'Release' 
+  outputDirectory: '$(Build.ArtifactStagingDirectory)' 
+
+# --- START OF STAGES BLOCK ---
+stages:
+# ---------------------------------------------
+# 1. CONTINUOUS INTEGRATION (CI) STAGE
+# ---------------------------------------------
+- stage: BuildStage # All CI steps are contained here
+  displayName: '1. Build and Artifact Creation'
+  jobs:
+  - job: BuildJob
+    displayName: 'CI Build Job'
+    pool:
+      vmImage: 'windows-latest'
+    steps:
+    # 1. Use DotNetCoreCLI for RESTORE 
+    - task: DotNetCoreCLI@2
+      displayName: 'Restore'
+      inputs:
+        command: 'restore'
+        projects: '**/*.csproj' 
+
+    # 2. Use DotNetCoreCLI for BUILD
+    - task: DotNetCoreCLI@2
+      displayName: 'Build'
+      inputs:
+        command: 'build'
+        projects: '**/*.csproj'
+        arguments: '--configuration $(buildConfiguration)'
+
+    # 3. Use DotNetCoreCLI for TEST
+    - task: DotNetCoreCLI@2
+      displayName: 'Test'
+      inputs:
+        command: 'test'
+        projects: '**/*Tests.csproj' 
+        arguments: '--configuration $(buildConfiguration)'
+
+    # 4. Use DotNetCoreCLI for PUBLISH (Creates the deployment package/artifact)
+    - task: DotNetCoreCLI@2
+      displayName: 'Publish Application Artifact'
+      inputs:
+        command: 'publish'
+        publishWebProjects: true 
+        arguments: '--configuration $(buildConfiguration) --output $(outputDirectory) --no-build'
+        zipAfterPublish: true 
+
+    # 5. Publish the Build Artifact (Saves it to Azure DevOps)
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publish Artifact to Azure DevOps'
+      inputs:
+        PathtoPublish: '$(outputDirectory)' 
+        ArtifactName: 'WebAppDrop'        
+        publishLocation: 'Container'      
+
+# # ---------------------------------------------
+# # 2. CONTINUOUS DEPLOYMENT (CD) STAGE
+# # ---------------------------------------------
+# - stage: DeployDev
+#   displayName: '2. Deploy to Development Server'
+#   # Dependency: ONLY start this stage if the BuildStage completed successfully
+#   dependsOn: BuildStage
+#   condition: succeeded()
+#   jobs:
+#   - deployment: DevDeployJob
+#     displayName: 'Deployment Job'
+#     # Environment name for tracking purposes in Azure DevOps
+#     environment: 'Dev Environment' 
+#     pool:
+#       vmImage: 'windows-latest'
+#     strategy:
+#       runOnce:
+#         deploy:
+#           steps:
+          
+#           # TASK 1: Deployment to Azure App Service
+#           - task: AzureWebApp@1
+#             displayName: 'Deliver App to Azure Dev Server'
+#             inputs:
+#               azureSubscription: 'Azure-Dotnet-Prod-Connection' 
+#               appName: 'my-first-dotnet-app-2025-rb' 
+#               package: '$(Pipeline.Workspace)/WebAppDrop/WebApp.zip' 
+
+#           # TASK 2: Database Migration (Placeholder for data structure updates)
+#           - task: DotNetCoreCLI@2
+#             displayName: 'Update Database Structure (EF Migrations)'
+#             inputs:
+#               command: 'custom'
+#               custom: 'ef database update'
+#               workingDirectory: 'src/MyProject.Data'
