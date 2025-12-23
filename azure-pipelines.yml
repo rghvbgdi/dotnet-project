@@ -1,7 +1,7 @@
 # Recommended FINAL Multi-Stage YAML Structure
 
-trigger:
-- main
+# trigger:
+# - main
 
 pool:
   vmImage: 'windows-latest'
